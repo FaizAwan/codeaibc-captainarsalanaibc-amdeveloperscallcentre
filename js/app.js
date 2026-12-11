@@ -1,123 +1,107 @@
-/* CodeAIBC Call Centre demo - front-end login and tenant list.
-   Works fully in the browser (no server). Demo login: admin / admin123 */
+// CodeAIBC demo login: static front end with localStorage.
+// Demo account: admin / admin123
 
+const STORAGE_TENANTS = "callcentre.tenants";
+const STORAGE_SESSION = "callcentre.session";
 const DEMO_USER = { username: "admin", password: "admin123", name: "Administrator" };
-const SESSION_KEY = "cc_session";
-const TENANTS_KEY = "cc_tenants";
-
-/* ---------- storage helpers ---------- */
 
 function loadTenants() {
   try {
-    const raw = localStorage.getItem(TENANTS_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch (e) {
-    console.warn("Could not read saved tenants, using defaults.", e);
+    const raw = localStorage.getItem(STORAGE_TENANTS);
+    return raw ? JSON.parse(raw) : [];
+  } catch (err) {
+    return [];
   }
-  return [
-    { id: 1, name: "Acme Support", status: "active" },
-    { id: 2, name: "Globex Helpdesk", status: "active" },
-    { id: 3, name: "Initech Sales", status: "blocked" }
-  ];
 }
 
 function saveTenants(tenants) {
-  try {
-    localStorage.setItem(TENANTS_KEY, JSON.stringify(tenants));
-  } catch (e) {
-    console.warn("Could not save tenants.", e);
-  }
+  localStorage.setItem(STORAGE_TENANTS, JSON.stringify(tenants));
 }
 
 function loadSession() {
   try {
-    const raw = localStorage.getItem(SESSION_KEY);
+    const raw = localStorage.getItem(STORAGE_SESSION);
     return raw ? JSON.parse(raw) : null;
-  } catch (e) {
+  } catch (err) {
     return null;
   }
 }
 
-function saveSession(session) {
-  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+function saveSession(user) {
+  localStorage.setItem(STORAGE_SESSION, JSON.stringify(user));
 }
 
 function clearSession() {
-  localStorage.removeItem(SESSION_KEY);
+  localStorage.removeItem(STORAGE_SESSION);
 }
-
-/* ---------- view helpers ---------- */
 
 function showLogin() {
-  document.getElementById("dashboard").classList.add("hidden");
-  document.getElementById("login-card").classList.remove("hidden");
-  document.getElementById("login-error").textContent = "";
-  document.getElementById("password").value = "";
+  const card = document.getElementById("login-card");
+  const dashboard = document.getElementById("dashboard");
+  const username = document.getElementById("username");
+  const password = document.getElementById("password");
+  const error = document.getElementById("login-error");
+
+  if (card) card.classList.remove("hidden");
+  if (dashboard) dashboard.classList.add("hidden");
+  if (username) username.value = "";
+  if (password) password.value = "";
+  if (error) error.textContent = "";
 }
 
-function showDashboard(session) {
-  document.getElementById("login-card").classList.add("hidden");
-  document.getElementById("dashboard").classList.remove("hidden");
-  document.getElementById("who").textContent = "Signed in as " + session.name;
+function showDashboard(user) {
+  const card = document.getElementById("login-card");
+  const dashboard = document.getElementById("dashboard");
+  const who = document.getElementById("who");
+
+  if (card) card.classList.add("hidden");
+  if (dashboard) dashboard.classList.remove("hidden");
+  if (who) who.textContent = user.name;
   render();
 }
 
 function render() {
-  const tbody = document.getElementById("tenant-rows");
-  if (!tbody) return;
+  const body = document.getElementById("tenant-rows");
+  if (!body) return;
   const tenants = loadTenants();
-  tbody.innerHTML = "";
-  tenants.forEach(function (t) {
+  body.innerHTML = "";
+  tenants.forEach((t) => {
     const tr = document.createElement("tr");
-    const nameTd = document.createElement("td");
-    nameTd.textContent = t.name;
-    const statusTd = document.createElement("td");
-    statusTd.textContent = t.status === "active" ? "Active" : "Blocked";
-    const actionTd = document.createElement("td");
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "btn-small";
-    btn.textContent = t.status === "active" ? "Block" : "Unblock";
-    btn.addEventListener("click", function () {
-      t.status = t.status === "active" ? "blocked" : "active";
-      saveTenants(tenants);
-      render();
-    });
-    actionTd.appendChild(btn);
-    tr.appendChild(nameTd);
-    tr.appendChild(statusTd);
-    tr.appendChild(actionTd);
-    tbody.appendChild(tr);
+    tr.innerHTML = `<td>${t.name}</td><td>${t.status}</td>`;
+    body.appendChild(tr);
   });
+  saveTenants(tenants);
 }
 
-/* ---------- login ---------- */
-
 function validateLogin(username, password) {
-  if (!username || !password) {
-    return "Please enter both username and password.";
-  }
-  if (username !== DEMO_USER.username || password !== DEMO_USER.password) {
-    return "Invalid username or password.";
-  }
+  if (!username.trim()) return "Please enter your username.";
+  if (!password) return "Please enter your password.";
   return "";
 }
 
 function handleLogin(event) {
   event.preventDefault();
-  const username = document.getElementById("username").value.trim();
-  const password = document.getElementById("password").value;
-  const errorBox = document.getElementById("login-error");
+  const usernameInput = document.getElementById("username");
+  const passwordInput = document.getElementById("password");
+  const error = document.getElementById("login-error");
+
+  const username = usernameInput ? usernameInput.value : "";
+  const password = passwordInput ? passwordInput.value : "";
 
   const problem = validateLogin(username, password);
   if (problem) {
-    errorBox.textContent = problem;
+    if (error) error.textContent = problem;
     return;
   }
 
-  errorBox.textContent = "";
-  saveSession({ username: DEMO_USER.username, name: DEMO_USER.name, at: Date.now() });
-  showDashboard(loadSession());
+  if (username === DEMO_USER.username && password === DEMO_USER.password) {
+    if (error) error.textContent = "";
+    const user = { username: DEMO_USER.username, name: DEMO_USER.name };
+    saveSession(user);
+    showDashboard(user);
+  } else {
+    if (error) error.textContent = "Wrong username or password.";
+  }
 }
 
 function handleLogout() {
@@ -125,11 +109,10 @@ function handleLogout() {
   showLogin();
 }
 
-/* ---------- start-up ---------- */
-
 function init() {
   const form = document.getElementById("login-form");
   const logout = document.getElementById("logout");
+
   if (form) form.addEventListener("submit", handleLogin);
   if (logout) logout.addEventListener("click", handleLogout);
 
