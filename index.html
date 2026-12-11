@@ -3,39 +3,42 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Call Centre SaaS - Preview</title>
-  <link rel="stylesheet" href="./css/style.css">
+  <title>Call Center SaaS - Sign In</title>
+  <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <header class="topbar">
-    <h1>Call Centre SaaS</h1>
-    <span class="badge">Static preview</span>
-  </header>
 
-  <main class="container">
-    <section class="card" id="login-card">
-      <h2>Sign in</h2>
-      <p class="muted">Demo only. The real login runs on the Django server.</p>
-      <form id="login-form">
-        <label>Username <input type="text" id="username" required></label>
-        <label>Password <input type="password" id="password" required></label>
-        <button type="submit">Sign in</button>
-        <p class="error" id="login-error" hidden></p>
-      </form>
-    </section>
-
-    <section class="card hidden" id="dashboard">
-      <h2>Tenant dashboard</h2>
-      <p>Signed in as <strong id="who"></strong></p>
-      <h3>Subscription</h3>
-      <table>
-        <thead><tr><th>Tenant</th><th>Plan</th><th>Status</th><th>Action</th></tr></thead>
-        <tbody id="tenant-rows"></tbody>
-      </table>
-      <button id="logout" type="button">Sign out</button>
-    </section>
+  <!-- Login card: the form is built by js/app.js if missing -->
+  <main id="login-card" class="login-wrapper">
+    <form id="login-form" class="login-form" novalidate></form>
   </main>
 
-  <script src="./js/app.js"></script>
+  <!-- Dashboard shown after a successful sign-in -->
+  <section id="dashboard" class="dashboard hidden">
+    <header class="topbar">
+      <div class="brand">Call Center SaaS</div>
+      <div class="topbar-right">
+        <span id="who" class="who"></span>
+        <button id="logout" type="button" class="btn btn-ghost">Log out</button>
+      </div>
+    </header>
+
+    <div class="dashboard-body">
+      <h2 class="section-title">Tenants</h2>
+      <div class="table-wrap">
+        <table class="tenant-table">
+          <thead>
+            <tr>
+              <th>Tenant</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="tenant-rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <script src="js/app.js"></script>
 </body>
 </html>

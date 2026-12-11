@@ -1,26 +1,22 @@
-/*
- * CodeAIBC login demo (static preview, no server).
- * Builds the username/password form inside #login-card if it is missing,
- * validates input, stores the session in localStorage, and shows the dashboard.
- * Demo login: admin / admin123
+/* Call Center SaaS - login and dashboard script
+ *
+ * Login is sent to the Django backend at the relative URL "accounts/login/".
+ * If that backend cannot be reached (for example in the static preview),
+ * the screen says it is a frontend-only preview and does not sign anyone in.
+ * No credentials are hard-coded anywhere in this file.
  */
 
-const DEMO_USER = { username: 'admin', password: 'admin123', name: 'Administrator' };
-const TENANTS_KEY = 'callcentre_tenants';
-const SESSION_KEY = 'callcentre_session';
+const SESSION_KEY = 'callcenter_session';
+const TENANTS_KEY = 'callcenter_tenants';
+const LOGIN_URL = 'accounts/login/';
 
-const DEFAULT_TENANTS = [
-  { id: 1, name: 'AM Developers', plan: 'Pro', status: 'active' },
-  { id: 2, name: 'North Support', plan: 'Basic', status: 'active' },
-  { id: 3, name: 'Metro Calls', plan: 'Pro', status: 'blocked' }
-];
+/* ---------- storage helpers ---------- */
 
 function loadTenants() {
   try {
-    const raw = localStorage.getItem(TENANTS_KEY);
-    return raw ? JSON.parse(raw) : DEFAULT_TENANTS.slice();
+    return JSON.parse(localStorage.getItem(TENANTS_KEY)) || [];
   } catch (e) {
-    return DEFAULT_TENANTS.slice();
+    return [];
   }
 }
 
@@ -44,91 +40,148 @@ function clearSession() {
   localStorage.removeItem(SESSION_KEY);
 }
 
-/* Create the login form inside #login-card if it is not already there. */
-function ensureLoginForm() {
-  const card = document.getElementById('login-card');
-  if (!card) return;
-  if (document.getElementById('login-form')) return;
+/* ---------- login form (built once, never duplicated) ---------- */
 
-  card.innerHTML =
-    '<h1>Sign in</h1>' +
-    '<form id="login-form" novalidate>' +
-      '<label for="username">Username</label>' +
-      '<input id="username" name="username" type="text" autocomplete="username" placeholder="Enter username" required>' +
-      '<label for="password">Password</label>' +
-      '<input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter password" required>' +
-      '<button type="submit" id="login-btn">Log in</button>' +
-      '<p id="login-error" class="error" role="alert"></p>' +
-    '</form>' +
-    '<p class="hint">Demo: admin / admin123</p>';
+function ensureLoginForm() {
+  const form = document.getElementById('login-form');
+  if (!form || form.dataset.ready === 'true') return;
+
+  form.dataset.ready = 'true';
+  form.innerHTML = `
+    <h1 class="login-title">Welcome back</h1>
+    <p class="login-subtitle">Sign in to your call center account</p>
+
+    <div id="login-error" class="error hidden" role="alert"></div>
+
+    <div class="field">
+      <label for="username">Username</label>
+      <input id="username" name="username" class="input" type="text"
+             autocomplete="username" placeholder="Enter your username" required>
+    </div>
+
+    <div class="field">
+      <label for="password">Password</label>
+      <div class="input-group">
+        <input id="password" name="password" class="input" type="password"
+               autocomplete="current-password" placeholder="Enter your password" required>
+        <button type="button" id="toggle-password" class="toggle-password"
+                aria-label="Show password">Show</button>
+      </div>
+    </div>
+
+    <button id="login-button" type="submit" class="btn btn-primary">Log in</button>
+
+    <p class="notice" id="login-notice"></p>
+  `;
+
+  const toggle = document.getElementById('toggle-password');
+  toggle.addEventListener('click', togglePasswordVisibility);
 }
 
-function showLogin() {
-  const card = document.getElementById('login-card');
-  const dash = document.getElementById('dashboard');
-  if (card) card.classList.remove('hidden');
-  if (dash) dash.classList.add('hidden');
+function togglePasswordVisibility() {
+  const pwd = document.getElementById('password');
+  const toggle = document.getElementById('toggle-password');
+  const showing = pwd.type === 'text';
+  pwd.type = showing ? 'password' : 'text';
+  toggle.textContent = showing ? 'Show' : 'Hide';
+  toggle.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+}
 
-  const user = document.getElementById('username');
-  const pass = document.getElementById('password');
-  const err = document.getElementById('login-error');
-  if (user) user.value = '';
-  if (pass) pass.value = '';
-  if (err) err.textContent = '';
+/* ---------- screen switching ---------- */
+
+function showLogin() {
+  document.getElementById('login-card').classList.remove('hidden');
+  document.getElementById('dashboard').classList.add('hidden');
+  const pwd = document.getElementById('password');
+  if (pwd) pwd.value = '';
+  setError('');
 }
 
 function showDashboard(user) {
-  const card = document.getElementById('login-card');
-  const dash = document.getElementById('dashboard');
-  if (card) card.classList.add('hidden');
-  if (dash) dash.classList.remove('hidden');
-
-  const who = document.getElementById('who');
-  if (who) who.textContent = 'Signed in as ' + (user.name || user.username);
-
+  document.getElementById('login-card').classList.add('hidden');
+  document.getElementById('dashboard').classList.remove('hidden');
+  document.getElementById('who').textContent = user.username || user.name || '';
   render();
 }
 
-function render() {
-  const body = document.getElementById('tenant-rows');
-  if (!body) return;
-  const tenants = loadTenants();
-  body.innerHTML = tenants.map(function (t) {
-    return '<tr><td>' + t.name + '</td><td>' + t.plan + '</td><td>' + t.status + '</td></tr>';
-  }).join('');
-  saveTenants(tenants);
+function setError(message) {
+  const box = document.getElementById('login-error');
+  if (!box) return;
+  if (message) {
+    box.textContent = message;
+    box.classList.remove('hidden');
+  } else {
+    box.textContent = '';
+    box.classList.add('hidden');
+  }
 }
 
-/* Returns an error message, or an empty string when the input is valid. */
+function setNotice(message) {
+  const note = document.getElementById('login-notice');
+  if (note) note.textContent = message || '';
+}
+
+/* ---------- validation ---------- */
+
 function validateLogin(username, password) {
-  if (!username.trim() || !password) {
-    return 'Enter both username and password.';
-  }
-  if (username.trim() !== DEMO_USER.username || password !== DEMO_USER.password) {
-    return 'Wrong username or password.';
-  }
+  if (!username) return 'Please enter your username.';
+  if (!password) return 'Please enter your password.';
   return '';
 }
 
-function handleLogin(event) {
+/* ---------- login (calls the Django backend) ---------- */
+
+async function handleLogin(event) {
   event.preventDefault();
-  const userEl = document.getElementById('username');
-  const passEl = document.getElementById('password');
-  const errEl = document.getElementById('login-error');
 
-  const username = userEl ? userEl.value : '';
-  const password = passEl ? passEl.value : '';
-  const message = validateLogin(username, password);
+  const username = document.getElementById('username').value.trim();
+  const password = document.getElementById('password').value;
+  const button = document.getElementById('login-button');
 
-  if (message) {
-    if (errEl) errEl.textContent = message;
-    if (passEl) passEl.value = '';
+  const problem = validateLogin(username, password);
+  if (problem) {
+    setError(problem);
     return;
   }
 
-  const user = { username: DEMO_USER.username, name: DEMO_USER.name };
-  saveSession(user);
-  showDashboard(user);
+  setError('');
+  setNotice('');
+  button.disabled = true;
+  button.textContent = 'Signing in...';
+
+  try {
+    const body = new URLSearchParams({ username, password });
+    const response = await fetch(LOGIN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body,
+      credentials: 'same-origin',
+    });
+
+    if (response.ok && response.redirected !== undefined) {
+      // Django redirects on success; a 200 with the login page means failure.
+      const finalUrl = new URL(response.url, window.location.href);
+      if (!finalUrl.pathname.includes('login')) {
+        saveSession({ username });
+        showDashboard({ username });
+        return;
+      }
+      setError('Incorrect username or password.');
+    } else if (response.status === 403 || response.status === 401) {
+      setError('Incorrect username or password.');
+    } else if (response.status === 429) {
+      setError('Too many failed attempts. Please wait 15 minutes and try again.');
+    } else {
+      setError('Sign-in failed. Please try again.');
+    }
+  } catch (err) {
+    // Backend not reachable: this is the static preview.
+    setError('');
+    setNotice('Frontend-only preview: the Django login server is not reachable, so sign-in is disabled here.');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Log in';
+  }
 }
 
 function handleLogout() {
@@ -136,14 +189,46 @@ function handleLogout() {
   showLogin();
 }
 
+/* ---------- dashboard ---------- */
+
+function render() {
+  const body = document.getElementById('tenant-rows');
+  if (!body) return;
+
+  let tenants = loadTenants();
+  if (tenants.length === 0) {
+    tenants = [
+      { name: 'Demo Tenant A', active: true },
+      { name: 'Demo Tenant B', active: false },
+    ];
+    saveTenants(tenants);
+  }
+
+  body.innerHTML = tenants.map(t => `
+    <tr>
+      <td>${escapeHtml(t.name)}</td>
+      <td class="${t.active ? 'status-active' : 'status-blocked'}">
+        ${t.active ? 'Active' : 'Blocked'}
+      </td>
+    </tr>
+  `).join('');
+}
+
+function escapeHtml(text) {
+  const div = document.createElement('div');
+  div.textContent = String(text);
+  return div.innerHTML;
+}
+
+/* ---------- init ---------- */
+
 function init() {
   ensureLoginForm();
 
   const form = document.getElementById('login-form');
-  if (form) form.addEventListener('submit', handleLogin);
+  form.addEventListener('submit', handleLogin);
 
-  const logout = document.getElementById('logout');
-  if (logout) logout.addEventListener('click', handleLogout);
+  document.getElementById('logout').addEventListener('click', handleLogout);
 
   const session = loadSession();
   if (session && session.username) {
